@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trade Hour Tracking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=16" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Trade Hour Tracking</h1>
+      <p id="project-title">Untitled project</p>
+    </div>
+    <div class="actions">
+      <span id="save-state" class="save-state">Saved</span>
+      <button type="button" id="btn-new">New</button>
+      <button type="button" id="btn-sample">Load sample</button>
+      <button type="button" id="btn-open">Open</button>
+      <button type="button" id="btn-export">Export Excel</button>
+      <button type="button" id="btn-save" class="primary">Save project</button>
+      <input type="file" id="file-open" accept="application/json,.json" hidden />
+    </div>
+  </header>
+
+  <main>
+    <details class="panel notes-tile">
+      <summary>General notes for use</summary>
+      <div class="notes-body">
+        <p class="rules-lead">THE FOLLOWING SHOULD BE USED FOR INITIAL TRADE HOUR INPUT</p>
+        <ol>
+          <li>EXCAVATION =EARLY , EXCAVATION WILL TYPICALLY START AND THEN STOP -THEREFORE BREAK EXCAVATION INTO SEPARATE ENTRIES ON THE SPREAD SHEET-FOR INSTANCE SPRING EXCAVATION YEAR 1 , SPRING EXCAVATION YEAR 2 ECT.</li>
+          <li>FOUNDATIONS ="MED" TO"EARLY"</li>
+          <li>STEEL ="MED" TO&nbsp;&nbsp;"EARLY"-NOTE STEEL SHOULD BE BROKEN INTO TWO SEGMENTS STEEL ERECTION AND MISC METAL-MISC METAL = MED</li>
+          <li>DRYWALL AND ACOUSTICAL CLGS="LATE" TO "MED"</li>
+          <li>PLUMBING AND HYDRONIC PIPING="MED"</li>
+          <li>HVAC = "MED TO "EARLY"</li>
+          <li>COMBINED MECHANICAL TRADES</li>
+          <li>ALL OTHER TRADES = "MED" OR ADJUST AS NEEDED</li>
+          <li>THE CHART CAN BE CHANGED AT ANY TIME-ON MOST BUILDINGS WITH FINISHES MECHANICAL,ELECTRICAL AND DRYWALL ACOUSTIC TRADES WILL BE 50% TO 60% OF THE TRADE HOURS,THESE AREAS SHOULD BE THE FIRST CONSIDERED IF CHANGES ARE TO BE MADE</li>
+          <li>CON=CONSTANT CREW SIZE-MAY FIT ELEVATOR, DIV 10 SPECIALTIES , FIRE PROTECTION</li>
+          <li>THE GRAPHS AT THE BOTTOM OF THIS PAGE SHOW THE MONTHLY AS WELL AS CUMULATIVE ACTUAL HOURS AS COMPARED TO ESTIMATED HOURS</li>
+          <li>ALL DATES MUST BE ENTERED STARTING WITH FIRST DAY OF THE MONTH I.E. 9/1/15</li>
+          <li>THE ABOVE CODE&nbsp;&nbsp;COMMENTS ARE GUIDELINES CODES MAY BE CHANGED AS THE PROJECT PROGRESSES</li>
+        </ol>
+      </div>
+    </details>
+
+    <section class="panel overview">
+      <div class="panel-head">
+        <h2>Project overview</h2>
+      </div>
+      <form id="project-form" class="project-grid">
+        <label>Project name &amp; #
+          <input id="proj-name" type="text" autocomplete="off" />
+        </label>
+        <label>Project size
+          <input id="proj-sf" type="number" min="0" step="1" />
+        </label>
+        <label>Duration
+          <input id="proj-duration" type="number" min="1" max="48" step="1" />
+        </label>
+        <label>Weeks or months
+          <select id="proj-unit">
+            <option value="MONTHS">MONTHS</option>
+            <option value="WEEKS">WEEKS</option>
+          </select>
+        </label>
+        <label>Start date
+          <input id="proj-start" type="date" />
+        </label>
+      </form>
+      <dl class="overview-facts" id="overview-facts"></dl>
+    </section>
+
+    <section class="panel schedule">
+      <div class="panel-head row">
+        <div>
+          <h2>Trade schedule</h2>
+          <p>Estimated rows calculate from the work code. Enter actuals in the outlined cells.</p>
+        </div>
+        <div class="schedule-actions">
+          <button type="button" id="btn-codes-inline">Work codes</button>
+          <button type="button" id="btn-add-trade">+ Add trade</button>
+        </div>
+      </div>
+      <div class="grid-wrap schedule-wrap">
+        <table id="trade-grid"></table>
+      </div>
+    </section>
+
+    <section class="metrics" id="metrics"></section>
+
+    <section class="charts">
+      <article class="panel">
+        <h2>Monthly Labor</h2>
+        <p class="chart-note">Estimated and actual labor by period.</p>
+        <canvas id="chart-period" width="640" height="348"></canvas>
+      </article>
+      <article class="panel">
+        <h2>Cumulative labor</h2>
+        <p class="chart-note">Running estimated and actual totals.</p>
+        <canvas id="chart-cumulative" width="640" height="348"></canvas>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Period totals</h2>
+      </div>
+      <div class="grid-wrap totals-wrap">
+        <table id="totals-grid"></table>
+      </div>
+    </section>
+  </main>
+
+  <div id="panel-backdrop" class="backdrop" hidden></div>
+  <aside id="side-panel" class="side-panel" hidden>
+    <div class="side-head">
+      <h2 id="side-title">Work codes</h2>
+      <button type="button" id="btn-close-panel">Close</button>
+    </div>
+    <div id="panel-codes" class="side-body">
+      <table class="code-table">
+        <thead>
+          <tr>
+            <th>Work Code</th>
+            <th>Build Up</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>CON</td><td>CONSTANT CREW SIZE</td></tr>
+          <tr><td>LATE</td><td>BUILD UP LATER IN PROJECT</td></tr>
+          <tr><td>MED</td><td>EVEN BUILD UP</td></tr>
+          <tr><td>EARLY</td><td>BUILD UP EARLY IN PROJECT</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </aside>
+
+  <script src="sample-data.js?v=15"></script>
+  <script src="app.js?v=25"></script>
+</body>
+</html>
