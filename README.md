@@ -23,7 +23,7 @@ Works in a current browser on Mac and Windows. No install step.
 5. Use **Save project** to write the current project to a `.json` file. Saving the same project again overwrites that file. **Open** loads a saved project, and **Export Excel** makes a spreadsheet copy.
 6. Expand **General notes for use** at the top of the page. **Work codes** still open from the trade schedule.
 
-**Load sample** opens a generic sample project. The page starts on a new blank project.
+**Load sample** opens a generic sample project. The page starts on a new blank project. After you enter project or trade values, **New** switches to **Current**. **Load sample** keeps your current project, and **Current** brings it back with the results you entered. The first trade row shows example values in the empty cells.
 
 ## First-version formulas
 

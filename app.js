@@ -11,14 +11,22 @@ const history = { past: [], future: [], armed: true };
 let dirty = false;
 let applyingHistory = false;
 let projectFileHandle = null;
+let viewingSample = false;
+let currentSession = null;
 
 const PROJECT_FILE_TYPES = [{
   description: "Trade hour project",
   accept: { "application/json": [".json"] },
 }];
 
+function defaultStartDate() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-01`;
+}
+
 function blankProject() {
-  return { name: "", sf: 0, duration: 12, unit: "MONTHS", startDate: "" };
+  return { name: "", sf: 0, duration: 12, unit: "MONTHS", startDate: defaultStartDate() };
 }
 
 function blankTrade() {
@@ -83,6 +91,30 @@ function estimateTrade(trade, periods) {
   const sum = raw.reduce((total, value) => total + value, 0);
   if (sum <= 0) return values;
   return raw.map((value) => (value * days) / sum);
+}
+
+function exampleTrade() {
+  const weeks = state.project.unit === "WEEKS";
+  const preferredTime = weeks ? 12 : 4;
+  return {
+    name: "Foundations",
+    tradeDays: "9600",
+    start: "1",
+    duration: String(Math.min(preferredTime, periodCount())),
+    code: "MED",
+  };
+}
+
+function exampleActuals() {
+  return estimateTrade(exampleTrade(), periodCount()).map((value) => Math.round(value));
+}
+
+function periodHasStarted(index) {
+  const start = periodStarts()[index];
+  if (!start) return index === 0;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return start <= today;
 }
 
 function addMonths(date, months) {
@@ -292,19 +324,26 @@ function renderGrid(result) {
     const estCells = est.map((value, index) => (
       `<td class="calc${currentClass(index, result.currentPeriod)}">${value ? formatNumber(value, 0) : ""}</td>`
     )).join("");
+    const example = tradeIndex === 0;
+    const exampleValues = example ? exampleTrade() : null;
+    const exampleHours = example ? exampleActuals() : [];
     const actCells = Array.from({ length: result.periods }, (_, periodIndex) => {
       const value = trade.actual[periodIndex];
       const shown = value === null || value === undefined ? "" : value;
-      return `<td class="period editable${currentClass(periodIndex, result.currentPeriod)}"><input data-trade="${tradeIndex}" data-period="${periodIndex}" data-field="actual" type="number" step="any" value="${shown}" /></td>`;
+      const exampleHour = exampleHours[periodIndex];
+      const placeholder = example && periodHasStarted(periodIndex) && exampleHour
+        ? ` placeholder="${exampleHour}"`
+        : "";
+      return `<td class="period editable${currentClass(periodIndex, result.currentPeriod)}"><input data-trade="${tradeIndex}" data-period="${periodIndex}" data-field="actual" type="number" step="any" value="${shown}"${placeholder} /></td>`;
     }).join("");
 
     return `
       <tr class="est" data-trade-row="${tradeIndex}">
-        <td class="freeze freeze-name editable" rowspan="2"><input data-trade="${tradeIndex}" data-field="name" type="text" value="${escapeAttr(trade.name)}" /></td>
+        <td class="freeze freeze-name editable" rowspan="2"><input data-trade="${tradeIndex}" data-field="name" type="text" value="${escapeAttr(trade.name)}"${example ? ` placeholder="${exampleValues.name}"` : ""} /></td>
         <td class="freeze freeze-code editable"><select data-trade="${tradeIndex}" data-field="code">${CODES.map((code) => `<option ${trade.code === code ? "selected" : ""}>${code}</option>`).join("")}</select></td>
-        <td class="freeze freeze-days num editable"><input data-trade="${tradeIndex}" data-field="tradeDays" type="number" step="any" value="${trade.tradeDays}" /></td>
-        <td class="freeze freeze-start num editable"><input data-trade="${tradeIndex}" data-field="start" type="number" step="1" value="${trade.start}" /></td>
-        <td class="freeze freeze-time num editable"><input data-trade="${tradeIndex}" data-field="duration" type="number" step="1" value="${trade.duration}" /></td>
+        <td class="freeze freeze-days num editable"><input data-trade="${tradeIndex}" data-field="tradeDays" type="number" step="any" value="${trade.tradeDays}"${example ? ` placeholder="${exampleValues.tradeDays}"` : ""} /></td>
+        <td class="freeze freeze-start num editable"><input data-trade="${tradeIndex}" data-field="start" type="number" step="1" value="${trade.start}"${example ? ` placeholder="${exampleValues.start}"` : ""} /></td>
+        <td class="freeze freeze-time num editable"><input data-trade="${tradeIndex}" data-field="duration" type="number" step="1" value="${trade.duration}"${example ? ` placeholder="${exampleValues.duration}"` : ""} /></td>
         <td class="freeze freeze-kind">EST</td>
         ${estCells}
         <td class="calc" data-total="est">${formatNumber(estTotal, 0)}</td>
@@ -577,8 +616,88 @@ function setDirty(value) {
 
 function updateSaveState() {
   const el = document.getElementById("save-state");
+  if (viewingSample) {
+    el.hidden = true;
+    el.textContent = "";
+    el.classList.remove("dirty");
+    updateNewButton();
+    return;
+  }
+  el.hidden = false;
   el.textContent = dirty ? "Unsaved changes" : "Saved";
   el.classList.toggle("dirty", dirty);
+  updateNewButton();
+}
+
+function tradeHasWork(trade) {
+  if (String(trade?.name || "").trim()) return true;
+  if (trade?.tradeDays !== "" && trade?.tradeDays != null) return true;
+  if (trade?.start !== "" && trade?.start != null) return true;
+  if (trade?.duration !== "" && trade?.duration != null) return true;
+  if (String(trade?.code || "MED").toUpperCase() !== "MED") return true;
+  return (trade?.actual || []).some((value) => value !== null && value !== "" && value !== undefined);
+}
+
+function projectFileHasWork(file) {
+  const project = file?.project || {};
+  const blank = blankProject();
+  if (String(project.name || "").trim()) return true;
+  if (num(project.sf)) return true;
+  if (Math.min(MAX_PERIODS, Math.max(1, Math.round(num(project.duration) || 1))) !== blank.duration) return true;
+  if ((String(project.unit || "MONTHS").toUpperCase() === "WEEKS" ? "WEEKS" : "MONTHS") !== blank.unit) return true;
+  if ((project.startDate || "") !== blank.startDate) return true;
+  const trades = file?.trades || [];
+  if (trades.length !== 6) return true;
+  return trades.some(tradeHasWork);
+}
+
+function currentHasWork() {
+  if (viewingSample) return Boolean(currentSession?.projectFile && projectFileHasWork(currentSession.projectFile));
+  return projectFileHasWork(currentProjectFile());
+}
+
+function updateNewButton() {
+  document.getElementById("btn-new").textContent = currentHasWork() ? "Current" : "New";
+}
+
+function stashCurrentSession() {
+  readProjectForm();
+  currentSession = {
+    projectFile: currentProjectFile(),
+    dirty,
+    projectFileHandle,
+  };
+}
+
+function startNewProject() {
+  viewingSample = false;
+  projectFileHandle = null;
+  loadProject({ project: blankProject(), trades: Array.from({ length: 6 }, blankTrade) });
+  currentSession = {
+    projectFile: currentProjectFile(),
+    dirty: false,
+    projectFileHandle: null,
+  };
+  updateNewButton();
+}
+
+function restoreCurrentSession() {
+  if (!currentSession?.projectFile) {
+    startNewProject();
+    return;
+  }
+  viewingSample = false;
+  projectFileHandle = currentSession.projectFileHandle;
+  loadProject(currentSession.projectFile, { markClean: !currentSession.dirty });
+  setDirty(currentSession.dirty);
+  updateNewButton();
+}
+
+function leaveSampleMode() {
+  viewingSample = false;
+  currentSession = null;
+  updateNewButton();
+  updateSaveState();
 }
 
 function loadProject(project, { keepHistory = false, markClean = true } = {}) {
@@ -695,6 +814,7 @@ async function openProjectFile() {
       const file = await handle.getFile();
       loadProject(JSON.parse(await file.text()));
       projectFileHandle = handle;
+      leaveSampleMode();
     } catch (error) {
       if (error?.name === "AbortError") return;
       alert("That file could not be opened as a trade hour project.");
@@ -772,9 +892,15 @@ function bind() {
   });
   document.getElementById("project-form").addEventListener("input", () => {
     const previousPeriods = periodCount();
+    const previousUnit = state.project.unit;
+    const previousStart = state.project.startDate;
     readProjectForm();
     setDirty(true);
-    refresh({ rebuildGrid: periodCount() !== previousPeriods });
+    refresh({
+      rebuildGrid: periodCount() !== previousPeriods
+        || state.project.unit !== previousUnit
+        || state.project.startDate !== previousStart,
+    });
   });
   document.getElementById("project-form").addEventListener("focusout", armHistory);
 
@@ -824,12 +950,20 @@ function bind() {
   });
 
   document.getElementById("btn-new").addEventListener("click", () => {
-    projectFileHandle = null;
-    loadProject({ project: blankProject(), trades: Array.from({ length: 6 }, blankTrade) });
+    if (viewingSample) {
+      if (currentHasWork()) restoreCurrentSession();
+      else startNewProject();
+      return;
+    }
+    if (currentHasWork()) return;
+    startNewProject();
   });
   document.getElementById("btn-sample").addEventListener("click", () => {
+    if (!viewingSample) stashCurrentSession();
+    viewingSample = true;
     projectFileHandle = null;
     loadProject(window.SAMPLE_PROJECT);
+    updateNewButton();
   });
   document.getElementById("btn-save").addEventListener("click", () => {
     saveProject();
@@ -848,6 +982,7 @@ function bind() {
     try {
       loadProject(JSON.parse(await file.text()));
       projectFileHandle = null;
+      leaveSampleMode();
     } catch (error) {
       alert("That file could not be opened as a trade hour project.");
     }
@@ -880,3 +1015,4 @@ function bind() {
 
 bind();
 loadProject({ project: blankProject(), trades: Array.from({ length: 6 }, blankTrade) });
+updateNewButton();
