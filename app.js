@@ -271,7 +271,7 @@ function renderOverview() {
   document.getElementById("project-title").textContent = state.project.name || "Untitled project";
   const unit = state.project.unit === "WEEKS" ? "weeks" : "months";
   document.getElementById("overview-facts").innerHTML = `
-    <div><dt>Project size</dt><dd>${state.project.sf ? `${formatNumber(state.project.sf, 0)} SF` : "—"}</dd></div>
+    <div><dt>Project S.F.</dt><dd>${state.project.sf ? `${formatNumber(state.project.sf, 0)} SF` : "—"}</dd></div>
     <div><dt>Duration</dt><dd>${state.project.duration || "—"} ${unit}</dd></div>
     <div><dt>Start date</dt><dd>${formatLongDate(state.project.startDate)}</dd></div>
   `;
